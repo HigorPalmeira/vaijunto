@@ -82,4 +82,16 @@ export const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
 
+  inputErro: {
+    borderColor: '#dc2626',
+    backgroundColor: '#fff5f5',
+    borderWidth: 1.5,
+  },
+
+  mensagemErro: {
+    color: '#dc2626',
+    fontSize: 13,
+    marginTop: 6,
+  },
+
 });
