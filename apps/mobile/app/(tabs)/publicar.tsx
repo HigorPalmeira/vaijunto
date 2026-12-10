@@ -1,30 +1,26 @@
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
-import { Button, Chip, ChipRow, ErrorBanner, Field, FormScreen, Heading, Label, Loading, Muted } from '../../src/components/ui';
+import { CepAssist } from '../../src/components/CepAssist';
+import { Button, Chip, ChipRow, EmptyState, ErrorBanner, Field, FormScreen, Heading, Label, Loading, Muted } from '../../src/components/ui';
 import { CITIES, colors, SHIFTS } from '../../src/constants/theme';
 import { useAuth } from '../../src/features/auth/AuthContext';
 import { createRide } from '../../src/features/rides/api';
-import { createVehicle, listMyVehicles } from '../../src/features/vehicles/api';
+import { listMyVehicles } from '../../src/features/vehicles/api';
+import type { CepResult } from '../../src/lib/viacep';
 import type { Shift, Vehicle } from '../../src/types/types';
 import { errorMessage, maskDate, maskTime, parseDateTimeBR, parseMoney } from '../../src/utils/format';
-import { validatePlate, validateRideForm } from '../../src/validations/forms';
-
-const NEW = 'new';
+import { validateRideForm } from '../../src/validations/forms';
 
 export default function Publicar() {
   const router = useRouter();
   const { user } = useAuth();
+  // Quando volta da tela "Cadastrar veículo", ela informa o veículo recém-criado.
+  const { vehicleId: newVehicleId } = useLocalSearchParams<{ vehicleId?: string }>();
 
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [loadingVehicles, setLoadingVehicles] = useState(true);
-  const [vehicleId, setVehicleId] = useState<string>(NEW);
-  const [brand, setBrand] = useState('');
-  const [model, setModel] = useState('');
-  const [year, setYear] = useState('');
-  const [color, setColor] = useState('');
-  const [plate, setPlate] = useState('');
-  const [capacity, setCapacity] = useState('');
+  const [vehicleId, setVehicleId] = useState('');
 
   const [originCity, setOriginCity] = useState('');
   const [originNeighborhood, setOriginNeighborhood] = useState('');
@@ -47,45 +43,46 @@ export default function Publicar() {
       listMyVehicles(user.id)
         .then((list) => {
           setVehicles(list);
-          setVehicleId((current) => (current === NEW && list.length > 0 ? list[0].id : current));
+          setVehicleId((current) => {
+            if (newVehicleId && list.some((v) => v.id === newVehicleId)) return newVehicleId;
+            if (list.some((v) => v.id === current)) return current;
+            return list[0]?.id ?? '';
+          });
+          if (newVehicleId) router.setParams({ vehicleId: undefined });
         })
-        .catch((e) => setError(errorMessage(e)))
+        .catch((e) => setError(errorMessage(e, 'Não foi possível carregar seus veículos.')))
         .finally(() => setLoadingVehicles(false));
-    }, [user]),
+    }, [user, newVehicleId, router]),
   );
 
   const selected = vehicles.find((v) => v.id === vehicleId);
-  const maxSeats = selected ? selected.passenger_capacity : Number(capacity) || 1;
+
+  function fillOrigin(r: CepResult) {
+    if (r.neighborhood) setOriginNeighborhood(r.neighborhood);
+    if (r.city) setOriginCity(r.city);
+  }
+
+  function fillDestination(r: CepResult) {
+    if (r.neighborhood) setDestinationNeighborhood(r.neighborhood);
+    if (r.city) setDestinationCity(r.city);
+  }
 
   async function handlePublish() {
-    if (!user) return;
+    if (!user || !selected) return;
     setError(null);
-
-    let vehicleData: { brand: string; model: string; fabrication_year: number; color: string; license_plate: string; passenger_capacity: number } | null = null;
-    if (!selected) {
-      const y = Number(year);
-      const c = Number(capacity);
-      const plateError = validatePlate(plate);
-      if (brand.trim().length < 2 || model.trim().length < 1 || color.trim().length < 2) return setError('Preencha marca, modelo e cor do veículo.');
-      if (!Number.isInteger(y) || y < 1980 || y > new Date().getFullYear() + 1) return setError('Informe um ano de fabricação válido.');
-      if (plateError) return setError(plateError);
-      if (!Number.isInteger(c) || c < 1 || c > 7) return setError('A capacidade de passageiros deve ficar entre 1 e 7.');
-      vehicleData = { brand: brand.trim(), model: model.trim(), fabrication_year: y, color: color.trim(), license_plate: plate.trim().toUpperCase().replace('-', ''), passenger_capacity: c };
-    }
 
     const invalid = validateRideForm(
       { originCity, originNeighborhood, originPoint, destinationCity, destinationNeighborhood, destinationPoint, date, time, seats, contribution },
-      selected ? selected.passenger_capacity : vehicleData!.passenger_capacity,
+      selected.passenger_capacity,
     );
     if (invalid) return setError(invalid);
 
     setSaving(true);
     try {
-      const vehicle = selected ?? (await createVehicle({ ...vehicleData!, driver_id: user.id }));
       const ride = await createRide({
         driver_id: user.id,
-        vehicle_id: vehicle.id,
-        vehicle_description: `${vehicle.brand} ${vehicle.model} ${vehicle.color}`,
+        vehicle_id: selected.id,
+        vehicle_description: `${selected.brand} ${selected.model} ${selected.color}`,
         origin_city: originCity,
         origin_neighborhood: originNeighborhood.trim(),
         origin_point: originPoint.trim(),
@@ -100,8 +97,6 @@ export default function Publicar() {
       });
       Alert.alert('Viagem publicada', 'Ela já aparece para os passageiros.');
       setOriginNeighborhood(''); setOriginPoint(''); setDestinationNeighborhood(''); setDestinationPoint(''); setDate(''); setTime(''); setSeats(1);
-      setVehicles((list) => (list.some((v) => v.id === vehicle.id) ? list : [...list, vehicle]));
-      setVehicleId(vehicle.id);
       router.push(`/ride/${ride.id}`);
     } catch (e) {
       setError(errorMessage(e, 'Não foi possível publicar a viagem.'));
@@ -111,6 +106,21 @@ export default function Publicar() {
   }
 
   if (loadingVehicles) return <Loading />;
+
+  if (vehicles.length === 0) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.bg, padding: 16 }}>
+        <ErrorBanner message={error} />
+        <EmptyState
+          title="Cadastre seu veículo primeiro"
+          message="Para publicar uma viagem você precisa ter um veículo cadastrado. Leva menos de um minuto."
+          action={<Button title="Cadastrar veículo" onPress={() => router.push('/veiculos/novo')} />}
+        />
+      </View>
+    );
+  }
+
+  const maxSeats = selected?.passenger_capacity ?? 1;
 
   return (
     <FormScreen>
@@ -124,28 +134,12 @@ export default function Publicar() {
           {vehicles.map((v) => (
             <Chip key={v.id} label={`${v.model} · ${v.color}`} selected={vehicleId === v.id} onPress={() => { setVehicleId(v.id); setSeats((s) => Math.min(s, v.passenger_capacity)); }} />
           ))}
-          <Chip label="Novo veículo" selected={vehicleId === NEW} onPress={() => setVehicleId(NEW)} />
+          <Chip label="+ Novo veículo" selected={false} onPress={() => router.push('/veiculos/novo')} />
         </ChipRow>
       </View>
 
-      {!selected && (
-        <View style={{ gap: 12 }}>
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <View style={{ flex: 1 }}><Field label="Marca" value={brand} onChangeText={setBrand} placeholder="Fiat" /></View>
-            <View style={{ flex: 1 }}><Field label="Modelo" value={model} onChangeText={setModel} placeholder="Argo" /></View>
-          </View>
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <View style={{ flex: 1 }}><Field label="Cor" value={color} onChangeText={setColor} placeholder="Prata" /></View>
-            <View style={{ flex: 1 }}><Field label="Ano" value={year} onChangeText={(t) => setYear(t.replace(/\D/g, '').slice(0, 4))} keyboardType="number-pad" placeholder="2020" /></View>
-          </View>
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <View style={{ flex: 1 }}><Field label="Placa" value={plate} onChangeText={(t) => setPlate(t.toUpperCase().slice(0, 8))} autoCapitalize="characters" placeholder="ABC1D23" hint="Só você vê a placa." /></View>
-            <View style={{ flex: 1 }}><Field label="Lugares p/ passageiros" value={capacity} onChangeText={(t) => setCapacity(t.replace(/\D/g, '').slice(0, 1))} keyboardType="number-pad" placeholder="4" /></View>
-          </View>
-        </View>
-      )}
-
       <Section title="Saída">
+        <CepAssist onFound={fillOrigin} />
         <Label>Cidade</Label>
         <ChipRow>{CITIES.map((c) => <Chip key={c} label={c} selected={originCity === c} onPress={() => setOriginCity(c)} />)}</ChipRow>
         <Field label="Bairro" value={originNeighborhood} onChangeText={setOriginNeighborhood} placeholder="Ex.: Gravatá" />
@@ -153,6 +147,7 @@ export default function Publicar() {
       </Section>
 
       <Section title="Chegada">
+        <CepAssist onFound={fillDestination} />
         <Label>Cidade</Label>
         <ChipRow>{CITIES.map((c) => <Chip key={c} label={c} selected={destinationCity === c} onPress={() => setDestinationCity(c)} />)}</ChipRow>
         <Field label="Bairro" value={destinationNeighborhood} onChangeText={setDestinationNeighborhood} placeholder="Ex.: Polo Petroquímico" />
@@ -164,6 +159,7 @@ export default function Publicar() {
           <View style={{ flex: 2 }}><Field label="Data" value={date} onChangeText={(t) => setDate(maskDate(t))} keyboardType="number-pad" placeholder="DD/MM/AAAA" /></View>
           <View style={{ flex: 1 }}><Field label="Horário" value={time} onChangeText={(t) => setTime(maskTime(t))} keyboardType="number-pad" placeholder="05:30" /></View>
         </View>
+        <Muted>Horário de Bahia (Camaçari e região).</Muted>
         <Label>Turno de trabalho</Label>
         <ChipRow>{SHIFTS.map((s) => <Chip key={s} label={`Turno ${s}`} selected={shift === s} onPress={() => setShift(s)} />)}</ChipRow>
       </Section>
@@ -178,7 +174,7 @@ export default function Publicar() {
         <Field label="Contribuição sugerida (R$)" value={contribution} onChangeText={setContribution} keyboardType="decimal-pad" placeholder="0,00" hint="Valor por passageiro. Use 0 se não houver." />
       </Section>
 
-      <Button title="Publicar viagem" onPress={handlePublish} loading={saving} />
+      <Button title="Publicar viagem" onPress={handlePublish} loading={saving} disabled={!selected} />
     </FormScreen>
   );
 }

@@ -135,7 +135,7 @@ export default function RideDetail() {
         <Button
           title="Reservar vaga"
           loading={busy}
-          onPress={() => run(() => reserveSeat(ride.id, user.id), 'Não foi possível reservar a vaga.')}
+          onPress={() => run(() => reserveSeat(ride.id), 'Não foi possível reservar a vaga.')}
         />
       )}
 
@@ -161,7 +161,7 @@ export default function RideDetail() {
           title="Cancelar viagem"
           variant="danger"
           loading={busy}
-          onPress={() => confirm('Cancelar viagem?', 'Ninguém mais poderá reservar vagas nesta viagem.', 'Cancelar viagem', () => run(() => cancelRide(ride.id, user.id), 'Não foi possível cancelar a viagem.'))}
+          onPress={() => confirm('Cancelar viagem?', 'Ninguém mais poderá reservar vagas nesta viagem.', 'Cancelar viagem', () => run(() => cancelRide(ride.id), 'Não foi possível cancelar a viagem.'))}
         />
       )}
     </ScrollView>

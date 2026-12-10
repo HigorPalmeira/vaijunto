@@ -230,10 +230,8 @@ export type Database = {
     }
     Functions: {
       cancel_booking: { Args: { p_booking_id: string }; Returns: boolean }
-      reserve_seat: {
-        Args: { p_passenger_id: string; p_ride_id: string }
-        Returns: boolean
-      }
+      cancel_ride: { Args: { p_ride_id: string }; Returns: boolean }
+      reserve_seat: { Args: { p_ride_id: string }; Returns: boolean }
     }
     Enums: {
       booking_status: "cancelled" | "reserved"
