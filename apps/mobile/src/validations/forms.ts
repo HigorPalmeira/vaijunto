@@ -53,3 +53,31 @@ export function validateRideForm(v: RideFormValues, capacity: number): string | 
   if (parseMoney(v.contribution) === null) return 'Informe a contribuição sugerida (use 0 se não houver).';
   return null;
 }
+
+export interface VehicleFormValues {
+  brand: string;
+  model: string;
+  color: string;
+  year: string;
+  plate: string;
+  capacity: string;
+}
+
+export function validateVehicleForm(v: VehicleFormValues): string | null {
+  if (v.brand.trim().length < 2 || v.model.trim().length < 1 || v.color.trim().length < 2) {
+    return 'Preencha marca, modelo e cor do veículo.';
+  }
+  const year = Number(v.year);
+  if (!Number.isInteger(year) || year < 1980 || year > new Date().getFullYear() + 1) {
+    return 'Informe um ano de fabricação válido.';
+  }
+  const plateError = validatePlate(v.plate);
+  if (plateError) return plateError;
+  const capacity = Number(v.capacity);
+  if (!Number.isInteger(capacity) || capacity < 1 || capacity > 7) {
+    return 'A capacidade de passageiros deve ficar entre 1 e 7.';
+  }
+  return null;
+}
+
+export const normalizePlate = (plate: string) => plate.trim().toUpperCase().replace('-', '');

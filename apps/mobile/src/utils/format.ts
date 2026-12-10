@@ -2,14 +2,42 @@ const pad = (n: number) => String(n).padStart(2, '0');
 const WEEKDAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
-export function formatTime(iso: string) {
+/**
+ * Fuso da aplicação: America/Bahia (UTC-3, sem horário de verão desde 2019).
+ * Todas as datas exibidas, digitadas e filtradas usam esse fuso, independentemente
+ * do fuso configurado no aparelho. No banco os horários ficam em timestamptz (UTC).
+ */
+const BAHIA_OFFSET_HOURS = -3;
+const BAHIA_OFFSET = '-03:00';
+
+// "Relógio de parede" de Bahia: lemos os campos com os getters UTC.
+function bahiaParts(iso: string | Date) {
   const d = new Date(iso);
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const w = new Date(d.getTime() + BAHIA_OFFSET_HOURS * 3600 * 1000);
+  return {
+    year: w.getUTCFullYear(),
+    month: w.getUTCMonth(),
+    day: w.getUTCDate(),
+    weekday: w.getUTCDay(),
+    hours: w.getUTCHours(),
+    minutes: w.getUTCMinutes(),
+  };
+}
+
+// Instante (Date) correspondente a um horário de parede em Bahia.
+function fromBahia(year: number, month: number, day: number, hours = 0, minutes = 0, seconds = 0, ms = 0) {
+  const iso = `${String(year).padStart(4, '0')}-${pad(month)}-${pad(day)}T${pad(hours)}:${pad(minutes)}:${pad(seconds)}.${String(ms).padStart(3, '0')}${BAHIA_OFFSET}`;
+  return new Date(iso);
+}
+
+export function formatTime(iso: string) {
+  const p = bahiaParts(iso);
+  return `${pad(p.hours)}:${pad(p.minutes)}`;
 }
 
 export function formatDay(iso: string) {
-  const d = new Date(iso);
-  return `${WEEKDAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  const p = bahiaParts(iso);
+  return `${WEEKDAYS[p.weekday]}, ${p.day} ${MONTHS[p.month]}`;
 }
 
 export function formatBRL(value: number) {
@@ -39,31 +67,39 @@ export function maskPhone(text: string) {
   return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
 }
 
+/** "DD/MM/AAAA" -> início desse dia (00:00) no fuso de Bahia, ou null se a data não existe. */
 export function parseDateBR(text: string): Date | null {
   const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(text);
   if (!m) return null;
   const [day, month, year] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  const d = new Date(year, month - 1, day);
-  const valid = d.getFullYear() === year && d.getMonth() === month - 1 && d.getDate() === day;
+  if (year < 1900 || year > 2100) return null;
+  const d = fromBahia(year, month, day);
+  const p = bahiaParts(d);
+  const valid = p.year === year && p.month === month - 1 && p.day === day;
   return valid ? d : null;
 }
 
+/** Data (DD/MM/AAAA) + horário (HH:MM), interpretados no fuso de Bahia. */
 export function parseDateTimeBR(dateText: string, timeText: string): Date | null {
   const date = parseDateBR(dateText);
   const t = /^(\d{2}):(\d{2})$/.exec(timeText);
   if (!date || !t) return null;
   const [h, min] = [Number(t[1]), Number(t[2])];
   if (h > 23 || min > 59) return null;
-  date.setHours(h, min, 0, 0);
-  return date;
+  const p = bahiaParts(date);
+  return fromBahia(p.year, p.month + 1, p.day, h, min);
 }
 
+// 00:00:00.000 do dia (em Bahia) em que cai o instante informado.
 export function startOfDay(d: Date) {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0);
+  const p = bahiaParts(d);
+  return fromBahia(p.year, p.month + 1, p.day, 0, 0, 0, 0);
 }
 
+// 23:59:59.999 do dia (em Bahia) em que cai o instante informado.
 export function endOfDay(d: Date) {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
+  const p = bahiaParts(d);
+  return fromBahia(p.year, p.month + 1, p.day, 23, 59, 59, 999);
 }
 
 // "12,50" ou "12.50" -> 12.5
