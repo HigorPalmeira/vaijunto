@@ -1,219 +1,53 @@
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
-import { styles } from "./styles";
-import { useState } from "react";
-import { supabase } from "@/utils/supabase";
+import { Link, useRouter } from 'expo-router';
+import { useState } from 'react';
+import { Alert } from 'react-native';
+import { Button, ErrorBanner, Field, FormScreen, Heading, Muted } from '../../src/components/ui';
+import { colors } from '../../src/constants/theme';
+import { useAuth } from '../../src/features/auth/AuthContext';
+import { errorMessage, maskPhone } from '../../src/utils/format';
+import { validateEmail, validateName, validatePassword, validatePhone } from '../../src/validations/forms';
 
 export default function Cadastro() {
+  const { signUp } = useAuth();
+  const router = useRouter();
+  const [name, setName] = useState('');
+  const [whatsapp, setWhatsapp] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
 
-    const [carregando, setCarregando] = useState<boolean>(false);
-    const [nome, setNome] = useState("");
-    const [telefone, setTelefone] = useState("");
-    const [email, setEmail] = useState("");
-    const [senha, setSenha] = useState("");
-    const [confirmarSenha, setConfirmarSenha] = useState("");
-    const [senhasDiferentes, setSenhasDiferentes] = useState<boolean>(false);
-
-    function handleChangeNome(nome: string) {
-        setNome(nome);
+  async function handleSignUp() {
+    const invalid = validateName(name) ?? validatePhone(whatsapp) ?? validateEmail(email) ?? validatePassword(password);
+    if (invalid) return setError(invalid);
+    setError(null);
+    setLoading(true);
+    try {
+      const { needsEmailConfirmation } = await signUp({ email, password, displayName: name, whatsapp });
+      if (needsEmailConfirmation) {
+        Alert.alert('Confirme seu e-mail', 'Enviamos um link de confirmação. Depois de confirmar, é só entrar.');
+        router.replace('/login');
+      }
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setLoading(false);
     }
+  }
 
-    function handleChangeTelefone(telefone: string) {
-        setTelefone(telefone);
-    }
-
-    function handleChangeEmail(email: string) {
-        setEmail(email);
-    }
-
-    function handleChangeSenha(senha: string) {
-        setSenha(senha);
-    }
-
-    function handleChangeConfirmarSenha(confirmarSenha: string) {
-        setConfirmarSenha(confirmarSenha);
-
-        setSenhasDiferentes(confirmarSenha !== senha);
-    }
-
-    function handleClean() {
-
-        handleChangeNome("")
-        handleChangeTelefone("")
-        handleChangeEmail("")
-        handleChangeSenha("")
-        handleChangeConfirmarSenha("")
-
-    }
-
-    async function handleCadastrar() {
-
-        try {
-
-            setCarregando(true)
-
-            const { data, error } = await supabase.auth.signUp({
-                email: email.trim(),
-                password: senha,
-
-                options: {
-                    data: {
-                        display_name: nome.trim(),
-                        phone: telefone.trim()
-                    }
-                }
-            })
-
-            if (error) {
-                throw error;
-            }
-
-            if (!data.session) {
-                Alert.alert(
-                    'Cadastro realizado!',
-                    'Verifique seu e-mail para confirmar sua conta.'
-                )
-            } else {
-                Alert.alert(
-                    'Cadastro realizado!',
-                    'Sua conta foi criada com sucesso.'
-                )
-            }
-
-            handleClean()
-
-        } catch (error) {
-
-            const mensagem = error instanceof Error
-                ? error.message
-                : 'Não foi possível realizar o cadastro.'
-
-            Alert.alert('Erro no cadastro', mensagem);
-
-        } finally {
-            setCarregando(false)
-        }
-
-    }
-
-    return (
-
-        <KeyboardAvoidingView
-            style={styles.container}
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        >
-
-            <ScrollView
-                contentContainerStyle={styles.scrollContent}
-                keyboardShouldPersistTaps="handled"
-            >
-
-                <View style={styles.formulario}>
-
-                    <Text style={styles.titulo}>Criar Conta</Text>
-
-                    <View style={styles.campo}>
-
-                        <Text style={styles.label}>Nome</Text>
-
-                        <TextInput
-                            style={styles.input}
-                            placeholder="Digite seu nome"
-                            placeholderTextColor="#888"
-                            onChangeText={handleChangeNome}
-                            value={nome}
-                        />
-
-                    </View>
-
-                    <View style={styles.campo}>
-
-                        <Text style={styles.label}>Telefone</Text>
-
-                        <TextInput
-                            style={styles.input}
-                            placeholder="(00) 00000-0000"
-                            placeholderTextColor="#888"
-                            keyboardType="phone-pad"
-                            onChangeText={handleChangeTelefone}
-                            value={telefone}
-                        />
-
-                    </View>
-
-                    <View style={styles.campo}>
-
-                        <Text style={styles.label}>Email</Text>
-
-                        <TextInput
-                            style={styles.input}
-                            placeholder="Digite seu email"
-                            placeholderTextColor="#888"
-                            keyboardType="email-address"
-                            autoCapitalize="none"
-                            onChangeText={handleChangeEmail}
-                            value={email}
-                        />
-
-                    </View>
-
-                    <View style={styles.campo}>
-
-                        <Text style={styles.label}>Senha</Text>
-
-                        <TextInput
-                            style={styles.input}
-                            placeholder="Digite sua senha"
-                            placeholderTextColor="#888"
-                            secureTextEntry
-                            onChangeText={handleChangeSenha}
-                            value={senha}
-                        />
-
-                    </View>
-
-                    <View style={styles.campo}>
-
-                        <Text style={styles.label}>Confirmar senha</Text>
-
-                        <TextInput
-                            style={[
-                                styles.input,
-                                senhasDiferentes && styles.inputErro
-                            ]}
-                            placeholder="Repita sua senha"
-                            placeholderTextColor="#888"
-                            secureTextEntry
-                            onChangeText={handleChangeConfirmarSenha}
-                            value={confirmarSenha}
-                        />
-
-                        {
-                            senhasDiferentes && (
-                                <Text style={styles.mensagemErro}>
-                                    As senhas não coincidem.
-                                </Text>
-                            )
-                        }
-
-                    </View>
-
-                    <Pressable 
-                        style={styles.botaoCadastro} 
-                        onPress={handleCadastrar}
-                        disabled={carregando}
-                    >
-
-                        <Text style={styles.textoBotao}>Cadastrar</Text>
-
-                    </Pressable>
-
-                </View>
-
-            </ScrollView>
-
-        </KeyboardAvoidingView>
-
-
-    );
-
+  return (
+    <FormScreen safeTop>
+      <Heading>Criar conta</Heading>
+      <Muted>Seu WhatsApp só aparece para quem reservar uma vaga na sua viagem.</Muted>
+      <ErrorBanner message={error} />
+      <Field label="Nome de exibição" value={name} onChangeText={setName} autoCapitalize="words" textContentType="name" placeholder="Como os outros vão te ver" />
+      <Field label="WhatsApp" value={whatsapp} onChangeText={(t) => setWhatsapp(maskPhone(t))} keyboardType="phone-pad" placeholder="(71) 99999-9999" />
+      <Field label="E-mail" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" textContentType="emailAddress" placeholder="voce@email.com" />
+      <Field label="Senha" value={password} onChangeText={setPassword} secureTextEntry textContentType="newPassword" placeholder="Mínimo de 6 caracteres" />
+      <Button title="Criar conta" onPress={handleSignUp} loading={loading} />
+      <Link href="/login" style={{ color: colors.primary, fontWeight: '700', textAlign: 'center', fontSize: 15 }}>
+        Já tenho conta
+      </Link>
+    </FormScreen>
+  );
 }
