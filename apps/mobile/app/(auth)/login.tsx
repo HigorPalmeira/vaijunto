@@ -1,6 +1,6 @@
 import { Link } from 'expo-router';
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { Image, View } from 'react-native';
 import { Button, ErrorBanner, Field, FormScreen, Heading, Muted } from '../../src/components/ui';
 import { colors } from '../../src/constants/theme';
 import { useAuth } from '../../src/features/auth/AuthContext';
@@ -32,7 +32,12 @@ export default function Login() {
   return (
     <FormScreen safeTop>
       <View style={{ gap: 6, marginTop: 24, marginBottom: 8 }}>
-        <Text style={{ fontSize: 40, fontWeight: '800', color: colors.primary, letterSpacing: -1.5 }}>vaijunto</Text>
+        <Image
+          source={require('../../assets/logo.png')}
+          accessibilityLabel="vaijunto"
+          resizeMode="contain"
+          style={{ width: 200, height: 152, alignSelf: 'flex-start' }}
+        />
         <Muted>Caronas entre Camaçari, Dias d'Ávila e Simões Filho.</Muted>
       </View>
       <Heading>Entrar</Heading>
