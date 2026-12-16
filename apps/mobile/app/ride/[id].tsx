@@ -1,6 +1,6 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Button, cardStyle, ErrorBanner, ErrorState, Loading, Muted, ShiftBadge, StatusBadge } from '../../src/components/ui';
 import { colors } from '../../src/constants/theme';
 import { useAuth } from '../../src/features/auth/AuthContext';
@@ -59,12 +59,31 @@ export default function RideDetail() {
     }
   }
 
-  function confirm(title: string, message: string, confirmLabel: string, onConfirm: () => void) {
-    Alert.alert(title, message, [
-      { text: 'Voltar', style: 'cancel' },
-      { text: confirmLabel, style: 'destructive', onPress: onConfirm },
-    ]);
+  function confirm(
+  title: string,
+  message: string,
+  confirmLabel: string,
+  onConfirm: () => void
+) {
+  if (Platform.OS === 'web') {
+    const confirmed = window.confirm(`${title}\n\n${message}`);
+
+    if (confirmed) {
+      onConfirm();
+    }
+
+    return;
   }
+
+  Alert.alert(title, message, [
+    { text: 'Voltar', style: 'cancel' },
+    {
+      text: confirmLabel,
+      style: 'destructive',
+      onPress: onConfirm,
+    },
+  ]);
+}
 
   async function openWhatsapp() {
     if (!ride) return;
